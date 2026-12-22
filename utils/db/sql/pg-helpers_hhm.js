@@ -370,6 +370,9 @@ const pg_column_sets = {
           "year",
           "time",
           "text",
+          // Requires log.siemens_cv.medcom_text (nullable TEXT): present on
+          // the dev DB; any other DB needs it before this code inserts there.
+          "medcom_text",
           "capture_datetime",
           "host_datetime"
         ],
