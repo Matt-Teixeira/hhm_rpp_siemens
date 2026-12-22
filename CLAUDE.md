@@ -16,17 +16,28 @@ Run-once by design — triggered on a schedule, not a long-running service.
 
 ## Run arguments (job families)
 
-| argv | boot query | systems (2026-08-25) | status |
+| argv | boot query | systems | status |
 | --- | --- | --- | --- |
-| `SIEMENS_CT` | Siemens, modality `%CT`, run_group 1, process_log | 11 | **live** — svc crontab `15,45 * * * *` at `:15:55` |
-| `SIEMENS_MRI` | Siemens, modality `MRI`, run_group 1, process_log | 1 | **live** — svc crontab `15,45 * * * *` at `:16:05` |
-| `SIEMENS_CV` | Siemens, modality `CV/IR`, run_group 1, process_log | 0 | **dead by config** — stays unscheduled (owner decision 2026-08-25) |
+| `SIEMENS_CT` | Siemens, modality `%CT`, run_group 1, process_log | 11 (2026-08-25) | **live** — svc crontab, every 30 min; run logs start ~`:20:15` / `:50:15` (seen 2026-12-22) |
+| `SIEMENS_MRI` | Siemens, modality `MRI`, run_group 1, process_log | 1 (2026-08-25) | **live** — svc crontab, every 30 min; run logs start ~`:20:38` / `:50:38` (seen 2026-12-22) |
+| `SIEMENS_CV` | Siemens, modality `CV/IR`, run_group 1, process_log | 1 (2026-12-22): SME10007, AppEventLog | **unscheduled** — no cron line. Was 0 systems ("dead by config", owner decision 2026-08-25); the dev DB enabled SME10007 on 2026-11-10. Scheduling is the owner's call |
 
-Incremental mechanism: Redis key `<SME>.<file_name>` (e.g. `SME01074.Application.log`)
+Incremental mechanism (CT, MRI, CV Evtlog): Redis key `<SME>.<file_name>` (e.g. `SME01074.Application.log`)
 holds the last parsed **line**; a run reads the file top-down until it hits that
 line, inserts the new rows, then advances the cursor **after** a successful insert.
 Overlapping runs of the same family would double-insert — cron entries must use
 `flock -n`.
+
+CV AppEventLog (`regex_models` = `["cv_app_event_line"]`, today only SME10007;
+`jobs/win_10/siemens_cv_app_event.js`, ported from PROD 2026-12-22): reads the
+daily `XA<serial>_<yyyy_mm_dd>_AppEventLog.txt` files that data_acquisition's
+`siemens_cv_logfiles_zip.sh` publishes (complete days only, never rewritten) into
+`${DATA_STORE_DEV}/<SME>`. Parsed file names go in the Redis **set**
+`<SME>.parsed_siemens_cv_app_event`, added only after the file's transaction
+commits; each file deletes and re-inserts its system's day (site time zone), so a
+re-parse replaces rather than duplicates. Deleting a set member makes that day
+re-parse on the next run. Rows carry `log.siemens_cv.medcom_text` — a DB without
+that column fails every CV insert (Evtlog included).
 
 ## Schedule (shared svc crontab — `sudo crontab -u svc -l`)
 
@@ -34,8 +45,10 @@ Installed 2026-08-25 in the *DAILY OR MORE FREQUENT* section, hardened from day
 one: absolute `/usr/bin/docker`/`/usr/bin/flock`, `flock -n` (cursor advances
 after insert — overlap would double-insert), `-T`, direct `node index.js <FAMILY>`
 argv, bounded single-`>` `.out` files in `/opt/run-logs/hhm_rpp_siemens/`.
-`sleep 55`/`65` keeps clear of the ge/philips pileup at `:15:00` and mmb-rpp at
-`:17`. The schedule is host configuration — changing a cadence needs no release.
+Originally `15,45` with `sleep 55`/`65` (`:15:55`/`:16:05`); by 2026-12-22 the
+runs start at `:20`/`:50` (run-log stamps; the crontab is the authority — read
+it before choosing a smoke-run minute). The schedule is host configuration —
+changing a cadence needs no release.
 
 Historical note: before 2026-08-25 this app had **never run on this server**
 (zero `util.app_run_logs` rows, empty `log.siemens_*` tables, no cron entry
@@ -86,6 +99,11 @@ cd /opt/apps/hhm_rpp_siemens && docker compose run --rm app_tools node index.js 
 
 # Release
 bash build-release.sh            # refuses on a dirty tree; stamps RELEASE_SHA + RELEASE_AT
+
+# Tests (the host has no node; no DB/Redis/network needed)
+docker run --rm --network none -v "$PWD":/w:ro -w /w node:26-trixie node --test \
+  build-release.test.js utils/logger/log.test.js \
+  processing/siemens_cv/parse_app_event_log.test.js jobs/win_10/siemens_cv_app_event.test.js
 ```
 
 `RELEASE_SHA` and `RELEASE_AT` (UTC, `YYYY-MM-DDTHH:MM:SSZ`, for the orchestrator's
