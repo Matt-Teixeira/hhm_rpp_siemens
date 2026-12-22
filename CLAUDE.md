@@ -20,7 +20,7 @@ Run-once by design — triggered on a schedule, not a long-running service.
 | --- | --- | --- | --- |
 | `SIEMENS_CT` | Siemens, modality `%CT`, run_group 1, process_log | 11 (2026-08-25) | **live** — svc crontab, every 30 min; run logs start ~`:20:15` / `:50:15` (seen 2026-12-22) |
 | `SIEMENS_MRI` | Siemens, modality `MRI`, run_group 1, process_log | 1 (2026-08-25) | **live** — svc crontab, every 30 min; run logs start ~`:20:38` / `:50:38` (seen 2026-12-22) |
-| `SIEMENS_CV` | Siemens, modality `CV/IR`, run_group 1, process_log | 1 (2026-12-22): SME10007, AppEventLog | **unscheduled** — no cron line. Was 0 systems ("dead by config", owner decision 2026-08-25); the dev DB enabled SME10007 on 2026-11-10. Scheduling is the owner's call |
+| `SIEMENS_CV` | Siemens, modality `CV/IR`, run_group 1, process_log | 1 (2026-12-22): SME10007, AppEventLog | **deferred on dev** — no cron line, no smoke run, and data_acquisition's SME10007 pull is not scheduled either (owner decision 2026-12-22: the priority is the staging server). Was 0 systems ("dead by config", owner decision 2026-08-25); the dev DB enabled SME10007 on 2026-11-10. Before it runs on any server, that DB needs `log.siemens_cv.medcom_text` |
 
 Incremental mechanism (CT, MRI, CV Evtlog): Redis key `<SME>.<file_name>` (e.g. `SME01074.Application.log`)
 holds the last parsed **line**; a run reads the file top-down until it hits that
