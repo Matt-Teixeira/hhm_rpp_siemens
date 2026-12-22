@@ -15,8 +15,9 @@ const { pg_column_sets: pg_cs } = require("../../utils/db/sql/pg-helpers_hhm");
 
 /*
 NOTE ON XA<serial>_<yyyy_mm_dd>_AppEventLog.txt (Siemens Artis CV/IR)
-Acquisition (hhm_data_acquisition siemens_cv_logfiles_zip.sh) extracts these
-flat into debian_server_path. It only ever publishes COMPLETE days, each file
+Acquisition (data_acquisition siemens_cv_logfiles_zip.sh) extracts these
+flat into its /workspace/files/<SME>, which is ${DATA_STORE_DEV}/<SME> here
+(System.directory_path; same host directory). It only ever publishes COMPLETE days, each file
 once, via atomic rename, and never changes a published file. Files can arrive
 late or out of date order, and a day can be missing entirely (not an error).
 Everything else in the directory (LogFiles_zips/ etc.) is ignored.
@@ -85,6 +86,14 @@ const siemens_cv_app_event_parser = async (System, capture_datetime) => {
     );
 
     await System.get_directory_files();
+
+    // get_directory_files logs a readdir failure and returns, leaving
+    // files_in_dir unset. That must fail the run, not read as "no new files".
+    if (!Array.isArray(System.files_in_dir)) {
+      throw new Error(
+        `Could not list AppEventLog directory ${System.directory_path}`
+      );
+    }
 
     // Throws on Redis failure, so a failed read aborts the run instead of
     // looking like "nothing parsed yet".

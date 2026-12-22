@@ -152,10 +152,10 @@ class Siemens_10 extends System {
       null
     );
     try {
-      // Ex directory_path: Files in  home/prod/hhm_data_acquisition/files/SME00817
-      this.files_in_dir = await fsp.readdir(
-        this.sysConfigData.debian_server_path
-      );
+      // directory_path = ${DATA_STORE_DEV}/<SME> (e.g. /opt/resources/acqu_files/SME10007),
+      // the read-only mount. NOT sysConfigData.debian_server_path: that is the
+      // pre-docker host path (/home/prod/...), which does not exist in the container.
+      this.files_in_dir = await fsp.readdir(this.directory_path);
     } catch (error) {
       await this.addLogEvent(
         this.E,
